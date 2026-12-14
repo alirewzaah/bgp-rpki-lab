@@ -1,0 +1,186 @@
+# Practical BGP hijack + RPKI/ROV demo for Docker Desktop / WSL.
+name: bgp-rpki
+
+x-frr: &frr
+  image: frrouting/frr:latest
+  privileged: true
+  sysctls:
+    net.ipv4.ip_forward: "1"
+    net.ipv4.conf.all.rp_filter: "0"
+    net.ipv4.conf.default.rp_filter: "0"
+
+services:
+  transit:
+    <<: *frr
+    container_name: clab-bgp-rpki-transit
+    hostname: transit
+    volumes:
+      - ./configs/transit/daemons:/etc/frr/daemons:ro
+      - ./configs/transit/frr.conf:/etc/frr/frr.conf:ro
+    networks:
+      mgmt: {}
+      net_ot:
+        ipv4_address: 10.1.1.2
+      net_ht:
+        ipv4_address: 10.1.2.2
+      net_vt:
+        ipv4_address: 10.1.3.2
+      net_vr:
+        ipv4_address: 10.0.99.2
+
+  origin:
+    <<: *frr
+    container_name: clab-bgp-rpki-origin
+    hostname: origin
+    volumes:
+      - ./configs/origin/daemons:/etc/frr/daemons:ro
+      - ./configs/origin/frr.conf:/etc/frr/frr.conf:ro
+    networks:
+      mgmt: {}
+      net_ot:
+        ipv4_address: 10.1.1.1
+      net_ow:
+        ipv4_address: 203.0.113.1
+
+  hijacker:
+    <<: *frr
+    container_name: clab-bgp-rpki-hijacker
+    hostname: hijacker
+    volumes:
+      - ./configs/hijacker/daemons:/etc/frr/daemons:ro
+      - ./configs/hijacker/frr.conf:/etc/frr/frr.conf:ro
+      - ./scripts/hijacker-boot.sh:/hijacker-boot.sh:ro
+    command: ["/bin/bash", "-c", "bash /hijacker-boot.sh && exec /usr/lib/frr/docker-start"]
+    networks:
+      mgmt: {}
+      net_ht:
+        ipv4_address: 10.1.2.1
+      net_hw:
+        ipv4_address: 10.66.0.1
+
+  validator:
+    <<: *frr
+    container_name: clab-bgp-rpki-validator
+    hostname: validator
+    volumes:
+      - ./configs/validator/daemons:/etc/frr/daemons:ro
+      - ./configs/validator/frr.conf:/etc/frr/frr.conf:ro
+    networks:
+      mgmt: {}
+      net_vt:
+        ipv4_address: 10.1.3.1
+      net_vr:
+        ipv4_address: 10.0.99.1
+      net_vc:
+        ipv4_address: 192.0.2.1
+
+  routinator:
+    image: nlnetlabs/routinator:v0.14.1
+    container_name: clab-bgp-rpki-routinator
+    hostname: routinator
+    command: ["--no-rir-tals", "--exceptions", "/etc/routinator/slurm.json", "server", "--rtr", "0.0.0.0:3323", "--http", "0.0.0.0:8323"]
+    volumes:
+      - ./configs/routinator/slurm.json:/etc/routinator/slurm.json:ro
+    networks:
+      mgmt: {}
+      net_vr:
+        ipv4_address: 10.0.99.10
+
+  origin-web:
+    image: nginx:1.27-alpine
+    container_name: clab-bgp-rpki-origin-web
+    hostname: origin-web
+    volumes:
+      - ./configs/origin-web/index.html:/usr/share/nginx/html/index.html:ro
+    networks:
+      mgmt: {}
+      net_ow:
+        ipv4_address: 203.0.113.10
+
+  decoy-web:
+    image: nginx:1.27-alpine
+    container_name: clab-bgp-rpki-decoy-web
+    hostname: decoy-web
+    cap_add: ["NET_ADMIN"]
+    volumes:
+      - ./configs/decoy-web/index.html:/usr/share/nginx/html/index.html:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        IFACE=$$(ip -o -4 addr show | awk '/10\.66\.0\.10/{print $$2; exit}')
+        [ -n "$$IFACE" ] && ip addr replace 203.0.113.10/25 dev "$$IFACE"
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    networks:
+      mgmt: {}
+      net_hw:
+        ipv4_address: 10.66.0.10
+
+  client:
+    image: alpine:3.20
+    container_name: clab-bgp-rpki-client
+    hostname: client
+    cap_add: ["NET_ADMIN"]
+    command: ["sh", "-c", "apk add --no-cache curl iproute2 >/dev/null && ip route replace default via 192.0.2.1 && sleep infinity"]
+    networks:
+      mgmt: {}
+      net_vc:
+        ipv4_address: 192.0.2.10
+
+  demo-ui:
+    build: ./demo-ui
+    container_name: clab-bgp-rpki-demo-ui
+    hostname: demo-ui
+    ports:
+      - "8088:8088"
+    volumes:
+      - //var/run/docker.sock:/var/run/docker.sock
+      - ./demo-ui/app.py:/app/app.py:ro
+      - ./demo-ui/index.html:/app/index.html:ro
+    restart: unless-stopped
+
+networks:
+  mgmt:
+    driver: bridge
+  net_ot:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.1.1.0/24
+          gateway: 10.1.1.254
+  net_ht:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.1.2.0/24
+          gateway: 10.1.2.254
+  net_vt:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.1.3.0/24
+          gateway: 10.1.3.254
+  net_vr:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.0.99.0/24
+          gateway: 10.0.99.254
+  net_ow:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24
+          gateway: 203.0.113.254
+  net_hw:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.66.0.0/24
+          gateway: 10.66.0.254
+  net_vc:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+          gateway: 192.0.2.254

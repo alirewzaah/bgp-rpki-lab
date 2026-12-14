@@ -1,0 +1,112 @@
+﻿# BGP Hijack + RPKI/ROV lab for university demo
+# Tool: Containerlab + FRR + Routinator
+name: bgp-rpki
+
+# On Docker Desktop/WSL, avoid custom bridge subnet (netlink bridge lookup fails).
+# Containerlab will create a default management network instead.
+
+mgmt:
+  network: clab
+  ipv4-subnet: 172.20.20.0/24
+
+topology:
+  nodes:
+    transit:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - configs/transit/daemons:/etc/frr/daemons:ro
+        - configs/transit/frr.conf:/etc/frr/frr.conf:ro
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - touch /etc/frr/vtysh.conf
+        - /usr/lib/frr/frrinit.sh restart
+
+    origin:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - configs/origin/daemons:/etc/frr/daemons:ro
+        - configs/origin/frr.conf:/etc/frr/frr.conf:ro
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - touch /etc/frr/vtysh.conf
+        - /usr/lib/frr/frrinit.sh restart
+
+    hijacker:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - configs/hijacker/daemons:/etc/frr/daemons:ro
+        - configs/hijacker/frr.conf:/etc/frr/frr.conf:ro
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - touch /etc/frr/vtysh.conf
+        - /usr/lib/frr/frrinit.sh restart
+
+    validator:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - configs/validator/daemons:/etc/frr/daemons:ro
+        - configs/validator/frr.conf:/etc/frr/frr.conf:ro
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - touch /etc/frr/vtysh.conf
+        - /usr/lib/frr/frrinit.sh restart
+
+    routinator:
+      kind: linux
+      image: nlnetlabs/routinator:v0.14.1
+      binds:
+        - configs/routinator/slurm.json:/etc/routinator/slurm.json:ro
+      cmd: --no-rir-tals --exceptions /etc/routinator/slurm.json server --rtr 0.0.0.0:3323 --http 0.0.0.0:8323
+      exec:
+        - ip addr add 10.0.99.10/24 dev eth1 || true
+
+    origin-web:
+      kind: linux
+      image: nginx:1.27-alpine
+      binds:
+        - configs/origin-web/index.html:/usr/share/nginx/html/index.html:ro
+      exec:
+        - ip addr add 203.0.113.10/24 dev eth1 || true
+        - ip route replace default via 203.0.113.1 || true
+
+    decoy-web:
+      kind: linux
+      image: nginx:1.27-alpine
+      binds:
+        - configs/decoy-web/index.html:/usr/share/nginx/html/index.html:ro
+      exec:
+        - ip addr add 203.0.113.10/25 dev eth1 || true
+        - ip route replace default via 203.0.113.1 || true
+
+    client:
+      kind: linux
+      image: alpine:3.20
+      binds:
+        - scripts:/scripts:ro
+      cmd: sleep infinity
+      exec:
+        - apk add --no-cache curl iproute2
+        - ip addr add 192.0.2.10/24 dev eth1 || true
+        - ip route replace default via 192.0.2.1 || true
+
+  links:
+    - endpoints: ["origin:eth1", "transit:eth1"]
+    - endpoints: ["hijacker:eth1", "transit:eth2"]
+    - endpoints: ["validator:eth1", "transit:eth3"]
+    - endpoints: ["validator:eth2", "routinator:eth1"]
+    - endpoints: ["origin:eth2", "origin-web:eth1"]
+    - endpoints: ["hijacker:eth2", "decoy-web:eth1"]
+    - endpoints: ["validator:eth3", "client:eth1"]
+

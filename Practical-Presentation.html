@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>بخش عملی · BGP Hijack و RPKI</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.0/dist/font-face.css" />
+  <style>
+    :root{
+      color-scheme:light;
+      --paper:#f7faf9; --ink:#172e37; --muted:#4e6870; --soft:#667985;
+      --line:#d5e0dc; --teal:#086f63; --teal-bg:#e9f5ef; --white:#fff;
+      --violet:#5b478b; --blue:#245b86; --radius:1.75rem;
+      --accent:#087569; --accent-bg:#e9f5ef; --accent-line:#c8e0d7; --wash:#eef7f1;
+      --hijack:#a14a36; --hijack-bg:#fff0e8; --ok:#1f8f63;
+      font-family:Shabnam,Tahoma,sans-serif;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;min-width:280px;color:var(--ink);background:var(--paper);overflow:hidden}
+    button,a{font:inherit}
+    button{cursor:pointer}
+    .shell{min-height:100%;display:grid;grid-template-rows:auto 1fr auto}
+    .topbar{
+      display:flex;align-items:center;justify-content:space-between;gap:1rem;
+      min-height:clamp(3.75rem,8.5vh,6rem);padding:0.75rem 1.2rem;border-bottom:1px solid var(--line);
+      background:#fbfdfc;
+    }
+    .deck-title{color:#48636a;font-weight:700;font-size:clamp(.65rem,1.05vw,.88rem)}
+    .quiet{
+      border:1px solid var(--line);border-radius:.7rem;background:#fff9;padding:.53rem .76rem;
+      display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;color:var(--ink);font-size:.81rem
+    }
+    .quiet:hover{border-color:#9bbab0;background:#fff}
+    .stage{
+      display:grid;grid-template-columns:minmax(16rem,0.95fr) minmax(18rem,1.15fr);
+      gap:clamp(1rem,2.2vw,2rem);padding:clamp(1rem,2.2vw,1.8rem) clamp(1rem,3vw,2.2rem);
+      min-height:0;
+    }
+    .copy{min-width:0;display:flex;flex-direction:column;justify-content:center}
+    .kicker{margin:0 0 .55rem;color:var(--accent);font-weight:700;font-size:clamp(.78rem,1.1vw,.95rem);letter-spacing:.02em}
+    .copy h1{margin:0;line-height:1.28;font-size:clamp(1.7rem,3.4vw,3.2rem);font-weight:700;text-wrap:balance}
+    .copy p{margin:1rem 0 0;color:var(--muted);max-width:28em;line-height:1.75;font-size:clamp(.98rem,1.35vw,1.28rem);text-wrap:pretty}
+    .copy .note{margin-top:.85rem;padding:.75rem 0.9rem;border-radius:1rem;background:var(--accent-bg);border:1px solid var(--accent-line);color:var(--ink);font-size:.92rem;line-height:1.65;max-width:32em}
+    .visual{
+      min-height:0;border-radius:var(--radius);overflow:auto;
+      background:radial-gradient(ellipse at 32% 50%, #fff 6%, var(--wash) 85%);
+      border:1px solid var(--line);padding:clamp(.9rem,1.6vw,1.35rem);
+      display:flex;align-items:center;justify-content:center;
+    }
+    .exhibit{width:min(100%,42rem)}
+    .sequence{list-style:none;margin:0;padding:0;display:grid;gap:.7rem}
+    .sequence li{
+      display:grid;grid-template-columns:auto 1fr;gap:.8rem;align-items:start;
+      background:#fff;border:1px solid var(--line);border-radius:1.1rem;padding:.85rem 1rem;
+      animation:enter .42s ease both;animation-delay:calc(60ms + var(--i,0)*70ms)
+    }
+    .sequence b{
+      width:1.7rem;height:1.7rem;border-radius:999px;display:grid;place-items:center;
+      background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-line);font-size:.85rem
+    }
+    .sequence strong{display:block;margin-bottom:.2rem}
+    .sequence span{color:var(--muted);font-size:.9rem;line-height:1.55}
+    .paired{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+    .compare-part{
+      background:#fff;border:1px solid var(--line);border-top:4px solid var(--accent);
+      border-radius:.5rem .5rem 1.15rem 1.15rem;padding:1rem;min-height:10rem;
+      box-shadow:0 12px 30px #233f3520;animation:enter .42s ease both;animation-delay:calc(60ms + var(--i,0)*80ms)
+    }
+    .compare-part > strong{display:block;font-size:clamp(1rem,1.8vw,1.45rem);color:var(--accent);margin-bottom:.55rem}
+    .compare-part h2{margin:0;font-size:1.05rem;line-height:1.45}
+    .compare-part p{margin:.55rem 0 0;color:var(--muted);font-size:.9rem;line-height:1.6}
+    .compare-part code{display:inline-block;margin-top:.8rem;padding:.25rem .55rem;border-radius:.55rem;background:var(--accent-bg);color:var(--accent);font-size:.78rem}
+    .topo{
+      display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;
+    }
+    .node{
+      background:#fff;border:1px solid var(--line);border-radius:1.1rem;padding:.85rem .8rem;min-height:5.4rem;
+      animation:enter .42s ease both;animation-delay:calc(50ms + var(--i,0)*55ms)
+    }
+    .node .as{color:var(--violet);font-weight:700;font-size:.82rem;margin-bottom:.25rem}
+    .node .name{font-weight:700;margin-bottom:.25rem}
+    .node .desc{color:var(--muted);font-size:.82rem;line-height:1.45}
+    .dot{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.3rem;background:#9aa;vertical-align:middle}
+    .dot.up{background:#2ecc71;box-shadow:0 0 0 3px #2ecc7133}
+    .dot.down{background:#c0392b}
+    .wire-row{display:flex;align-items:center;justify-content:center;gap:.4rem;margin:.9rem 0 .2rem;color:var(--muted);font-size:.82rem}
+    .wire{height:2px;flex:1;background:#a7c7c3;position:relative;max-width:5rem}
+    .record{background:#0f1714;color:#dcefe8;border-radius:1.15rem;overflow:hidden;border:1px solid #2a3d37}
+    .terminal-head{padding:.7rem 1rem;background:#15231f;color:#8fd0bf;font-size:.78rem;letter-spacing:.04em}
+    .record dl{margin:0;padding:.4rem 0}
+    .record-row{display:grid;grid-template-columns:7.5rem 1fr;gap:.6rem;padding:.55rem 1rem;border-top:1px solid #24352f}
+    .record-row dt{color:#8fd0bf;font-size:.82rem}
+    .record-row dd{margin:0}
+    .record-row strong{display:block;font-size:.95rem}
+    .record-row span{display:block;color:#9bb5ad;font-size:.82rem;margin-top:.15rem;line-height:1.45}
+    .live-panel{width:min(100%,52rem);display:grid;gap:.7rem}
+    .ops-banner{
+      border-radius:1.1rem;padding:.9rem 1rem;border:1px solid var(--line);background:#fff;
+      display:grid;gap:.45rem
+    }
+    .ops-banner.origin{background:linear-gradient(160deg,#e9f7ef,#f7faf9);border-color:#b7dcc8}
+    .ops-banner.hijacked{background:linear-gradient(160deg,#fff0e8,#f7faf9);border-color:#edd0bf}
+    .ops-banner.down{background:#fff}
+    .ops-top{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-start;flex-wrap:wrap}
+    .ops-phase{font-family:Consolas,monospace;font-size:.78rem;font-weight:700;letter-spacing:.03em;color:var(--blue)}
+    .ops-banner.hijacked .ops-phase{color:var(--hijack)}
+    .ops-banner.origin .ops-phase{color:var(--ok)}
+    .ops-title{margin:0;font-size:1.15rem;line-height:1.35}
+    .ops-detail{margin:0;color:var(--muted);font-size:.86rem;line-height:1.55}
+    .ops-meta{display:flex;flex-wrap:wrap;gap:.4rem}
+    .ops-meta code{
+      font-family:Consolas,monospace;font-size:.74rem;padding:.22rem .5rem;border-radius:.5rem;
+      background:#0f1714;color:#dcefe8
+    }
+    .path-flow{
+      display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;padding:.55rem .7rem;
+      border:1px solid var(--line);border-radius:.9rem;background:#fff;font-family:Consolas,monospace;font-size:.78rem
+    }
+    .path-flow .hop{
+      padding:.28rem .5rem;border-radius:.55rem;background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-line)
+    }
+    .path-flow .hop.hot{background:#fff0e8;color:var(--hijack);border-color:#edd0bf}
+    .path-flow .hop.ok{background:#e9f7ef;color:var(--ok);border-color:#b7dcc8}
+    .path-flow .arrow{color:#9bb0a8}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
+    .action-card{
+      border:1px solid var(--line);border-radius:1rem;background:#fff;overflow:hidden;
+      display:grid;grid-template-rows:auto 1fr
+    }
+    .action-card button{
+      border:0;border-radius:0;background:#fff;padding:.7rem .7rem .55rem;font-weight:700;color:var(--ink);font-size:.84rem;text-align:right
+    }
+    .action-card .safe{background:#146b61;color:#fff}
+    .action-card .attack{background:var(--hijack);color:#fff}
+    .action-card .rov{background:var(--blue);color:#fff}
+    .action-card button:disabled{opacity:.55;cursor:wait}
+    .cmd-preview{
+      margin:0;border:0;border-top:1px solid #2a3d37;border-radius:0;max-height:7.2rem;
+      font-size:.68rem;line-height:1.4;padding:.55rem .65rem;background:#0f1714;color:#9fd0c0
+    }
+    .cmd-preview .cmt{color:#6f8f86}
+    .cmd-preview .hi{color:#e8c27a}
+    table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:1rem;overflow:hidden}
+    th,td{padding:.5rem .45rem;border-bottom:1px solid var(--line);text-align:right;font-size:.82rem}
+    th{color:var(--muted);background:#f6faf8;font-weight:600}
+    tr.best-row{background:#eef7f1}
+    .tag{display:inline-block;min-width:1.35rem;text-align:center;border-radius:.45rem;padding:.08rem .3rem;font-weight:700;font-size:.72rem;color:#fff}
+    .tag.V{background:#1f6b45}.tag.I{background:#8a3030}.tag.N{background:#6b5a1f}.tag.\?{background:#777}
+    .best-mark{display:inline-block;margin-inline-start:.25rem;color:var(--ok);font-weight:700;font-size:.72rem}
+    pre{
+      margin:0;white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace;font-size:.74rem;line-height:1.45;
+      background:#0f1714;color:#dcefe8;border-radius:1rem;padding:.75rem;max-height:10.5rem;overflow:auto;border:1px solid #2a3d37
+    }
+    .chips{display:flex;flex-wrap:wrap;gap:.35rem}
+    .chip{border:1px solid var(--line);border-radius:999px;padding:.25rem .6rem;color:var(--muted);font-size:.76rem;background:#fff}
+    .chip.active{color:var(--accent);border-color:var(--accent);background:var(--accent-bg);font-weight:700}
+    .nodes-row{display:flex;flex-wrap:wrap;gap:.35rem}
+    .node-pill{
+      font-family:Consolas,monospace;font-size:.72rem;padding:.22rem .5rem;border-radius:.55rem;
+      border:1px solid var(--line);background:#fff;color:var(--muted)
+    }
+    .node-pill.up{color:#1f6b45;border-color:#b7dcc8;background:#e9f7ef}
+    .node-pill.down{color:#8a3030;border-color:#edd0bf;background:#fff0e8}
+    .console-tabs{display:flex;gap:.35rem;flex-wrap:wrap}
+    .console-tabs button{
+      border:1px solid var(--line);background:#fff;border-radius:.7rem;padding:.4rem .7rem;font-size:.78rem;color:var(--muted)
+    }
+    .console-tabs button.active{background:#146b61;border-color:#146b61;color:#fff;font-weight:700}
+    .console-pane[hidden]{display:none}
+    .yaml-lab{width:min(100%,52rem);display:grid;gap:.65rem}
+    .yaml-lab pre{
+      margin:0;max-height:none;font-size:.72rem;line-height:1.45;
+      background:#0f1714;color:#dcefe8;border-radius:1.1rem;padding:.85rem 1rem;border:1px solid #2a3d37;
+      white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;font-family:Consolas,monospace
+    }
+    .yaml-lab .cmt{color:#7f9e95}
+    .yaml-lab .key{color:#8fd0bf}
+    .yaml-lab .val{color:#e8c27a}
+    .yaml-notes{display:grid;gap:.45rem}
+    .yaml-notes div{
+      background:#fff;border:1px solid var(--line);border-radius:.9rem;padding:.55rem .75rem;
+      font-size:.82rem;line-height:1.5;color:var(--muted)
+    }
+    .yaml-notes strong{color:var(--ink);display:inline-block;min-width:5.5rem}
+    .footer{
+      position:relative;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.8rem;
+      padding:.7rem 1.1rem;background:#fbfdfc
+    }
+    .footer progress{position:absolute;inset-block-start:-2px;inset-inline:0;width:100%;height:2px;appearance:none;border:0;background:transparent}
+    .footer progress::-webkit-progress-bar{background:transparent}
+    .footer progress::-webkit-progress-value{background:var(--accent);transition:width .25s ease}
+    .footer progress::-moz-progress-bar{background:var(--accent)}
+    .footer-name{color:var(--muted);font-size:.84rem}
+    .step-count{color:var(--muted);font-size:.79rem;white-space:nowrap}
+    .nav{display:flex;gap:.45rem;align-items:center}
+    .nav-button{border:1px solid var(--line);border-radius:.7rem;background:#fff;padding:.55rem .85rem;min-height:2.5rem;font-size:.85rem}
+    .nav-button.primary{background:#146b61;border-color:#146b61;color:#fff}
+    .cover-visual{
+      width:100%;min-height:16rem;display:grid;place-items:center;text-align:center;padding:1rem;
+    }
+    .cover-visual .big{font-size:clamp(2.4rem,6vw,4.8rem);line-height:.95;font-weight:700;color:var(--teal)}
+    .cover-visual .small{margin-top:1rem;color:var(--muted);max-width:22em;line-height:1.65}
+    @keyframes enter{from{opacity:0;transform:translateY(.45rem)}to{opacity:1;transform:none}}
+    @media (max-width:900px){
+      body{overflow:auto}
+      .stage{grid-template-columns:1fr;grid-template-rows:auto auto}
+      .topo{grid-template-columns:1fr 1fr}
+      .paired{grid-template-columns:1fr}
+    }
+    .stage[data-chapter="hijack"]{--accent:var(--hijack);--accent-bg:var(--hijack-bg);--accent-line:#edd0bf;--wash:#fff5ee}
+    .stage[data-chapter="rpki"]{--accent:#60518b;--accent-bg:#f2effa;--accent-line:#ded4ed;--wash:#f6f2fa}
+    .stage[data-chapter="live"]{--accent:#365f9a;--accent-bg:#ecf3ff;--accent-line:#cedcf3;--wash:#eff5ff}
+    .stage.wide-map{
+      grid-template-columns:minmax(13rem,0.62fr) minmax(24rem,1.55fr);
+    }
+    .stage.wide-map .copy h1{font-size:clamp(1.35rem,2.6vw,2.2rem)}
+    .stage.wide-map .copy p{font-size:clamp(.9rem,1.15vw,1.05rem);max-width:22em}
+    .lab-map-wrap{width:min(100%,54rem);display:grid;gap:.65rem}
+    .lab-map-wrap svg{width:100%;height:auto;display:block;background:#fff;border-radius:1.15rem;border:1px solid var(--line)}
+    .lab-legend{
+      display:flex;flex-wrap:wrap;gap:.55rem .9rem;justify-content:center;
+      font-size:.78rem;color:var(--muted)
+    }
+    .lab-legend span{display:inline-flex;align-items:center;gap:.35rem}
+    .lab-legend i{
+      display:inline-block;width:1.35rem;height:0;border-top:3px solid currentColor;border-radius:2px
+    }
+    .lab-legend .ok{color:var(--ok)}
+    .lab-legend .bad{color:var(--hijack)}
+    .lab-legend .bgp{color:#245b86}
+    .lab-legend .rtr{color:#5b478b}
+    @media (max-width:900px){
+      .stage.wide-map{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="deck-title" lang="en" dir="ltr">Practical Lab · BGP Hijack + RPKI/ROV</div>
+      <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+        <button class="quiet" type="button" id="menuBtn">فهرست</button>
+        <button class="quiet" type="button" id="refreshBtn" hidden>به‌روزرسانی وضعیت</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage" data-chapter="lab">
+      <section class="copy">
+        <p class="kicker" id="kicker">بخش عملی</p>
+        <h1 id="heading">عنوان</h1>
+        <p id="lead">متن</p>
+        <div class="note" id="note" hidden></div>
+      </section>
+      <section class="visual" id="visual" aria-live="polite"></section>
+    </main>
+
+    <footer class="footer">
+      <progress id="progress" max="100" value="0"></progress>
+      <div class="footer-name" id="chapter">آزمایشگاه عملی</div>
+      <div class="nav">
+        <span class="step-count" id="stepCount">1 / 1</span>
+        <button class="nav-button" type="button" id="prevBtn">قبلی</button>
+        <button class="nav-button primary" type="button" id="nextBtn">بعدی</button>
+      </div>
+    </footer>
+  </div>
+
+  <dialog id="menu">
+    <div style="padding:1rem;min-width:min(92vw,28rem)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.8rem">
+        <strong>فهرست اسلایدها</strong>
+        <form method="dialog"><button class="quiet">بستن</button></form>
+      </div>
+      <div id="menuList" style="display:grid;gap:.35rem"></div>
+    </div>
+  </dialog>
+
+  <script>
+    const chapters = {
+      lab: "مقدمه",
+      basics: "مفاهیم پایه",
+      tool: "ابزارها",
+      topo: "ساختار آزمایش",
+      hijack: "حمله",
+      rpki: "دفاع",
+      live: "نمایش زنده"
+    };
+
+    const slides = [
+      {
+        chapter: "lab",
+        kicker: "مقدمه",
+        title: "هدف این آزمایش چیست؟",
+        lead: "گاهی ترافیک اینترنت به‌جای مقصد درست، به سمت دیگری هدایت می‌شود؛ نه به‌خاطر نفوذ به خود سایت، بلکه به‌خاطر دستکاری مسیر رسیدن به آن. در این آزمایش، همین سناریو را روی یک سیستم شبیه‌سازی می‌کنیم: ابتدا وضعیت عادی، سپس حمله، و در پایان دفاع.",
+        note: "آشنایی قبلی با Docker یا Containerlab لازم نیست؛ مفاهیم را از پایه مرور می‌کنیم.",
+        visual: () => coverVisual("Live Demo", "از مفاهیم پایه تا آزمایش عملی")
+      },
+      {
+        chapter: "basics",
+        kicker: "مفهوم ۱",
+        title: "اینترنت مجموعه‌ای از شبکه‌های مستقل است",
+        lead: "هر سازمان یا اپراتور، شبکه مستقل خود را دارد که با شماره AS شناخته می‌شود. برای رسیدن به یک آدرس، باید مشخص شود ترافیک از میان کدام شبکه‌ها عبور کند.",
+        visual: () => sequence([
+          ["AS", "یک شبکه مستقل با شماره مخصوص به خود."],
+          ["بازه آدرس (Prefix)", "مجموعه‌ای از آدرس‌های IP متوالی؛ برای مثال 203.0.113.0/24."],
+          ["مسیر", "ترتیب شبکه‌هایی که ترافیک برای رسیدن به آن بازه از آن‌ها عبور می‌کند."]
+        ])
+      },
+      {
+        chapter: "basics",
+        kicker: "مفهوم ۲",
+        title: "BGP پروتکل اعلام مسیر میان شبکه‌هاست",
+        lead: "با BGP، هر شبکه به دیگران اعلام می‌کند که به یک بازه آدرس دسترسی دارد. در حالت ساده، این ادعا به‌صورت جدی صحت‌سنجی نمی‌شود. اگر اعلامی نادرست پذیرفته شود، ترافیک منحرف می‌شود؛ به این حمله BGP Hijacking می‌گویند.",
+        visual: () => paired(
+          ["وضعیت عادی", "مالک واقعی بازه را اعلام می‌کند", "ترافیک به مقصد درست می‌رسد", "سالم"],
+          ["وضعیت حمله", "اعلام مسیر نادرست منتشر می‌شود", "ترافیک به مقصد دیگری می‌رود", "Hijack"]
+        )
+      },
+      {
+        chapter: "basics",
+        kicker: "مفهوم ۳",
+        title: "کانتینر چیست؟",
+        lead: "کانتینر یک محیط ایزوله برای اجرای یک برنامه است. برنامه، فایل‌ها و تنظیمات داخل همان محیط قرار می‌گیرند و از بقیه سیستم جدا می‌مانند، اما از هسته سیستم‌عامل میزبان استفاده می‌کنند. به همین دلیل از ماشین مجازی سبک‌تر و سریع‌ترند و می‌توان چند سرویس مجزا را هم‌زمان روی یک رایانه اجرا کرد.",
+        note: "در این آزمایش هر روتر، هر سایت وب و سرویس RPKI داخل یک کانتینر جدا اجرا می‌شود.",
+        visual: () => sequence([
+          ["جداسازی", "هر کانتینر محیط، فایل‌ها و تنظیمات مخصوص خود را دارد و با بقیه قاطی نمی‌شود."],
+          ["سبک‌تر از ماشین مجازی", "هسته سیستم‌عامل را به اشتراک می‌گذارد؛ راه‌اندازی سریع‌تر است و منابع کمتری مصرف می‌کند."],
+          ["قابل تکرار", "همان ایمیج را می‌توان دوباره ساخت و نتیجه آزمایش را تکرار کرد."],
+          ["کاربرد در این لاب", "چند AS، چند روتر و دو سایت وب را جدا از هم، همه روی یک لپتاپ شبیه‌سازی می‌کنیم."]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "ابزار ۱",
+        title: "Docker و Docker Desktop چیستند؟",
+        lead: "Docker ابزاری است که کانتینرها را می‌سازد، اجرا می‌کند و متوقف می‌کند. شما مشخص می‌کنید چه سرویسی لازم است؛ Docker آن را از روی ایمیج آماده می‌کند. روی ویندوز معمولاً Docker Desktop همان محیطی است که موتور Docker را از طریق WSL2 راه می‌اندازد تا کانتینرها واقعاً اجرا شوند.",
+        note: "بدون Docker Desktop روی ویندوز، عملاً کانتینرهای این آزمایش بالا نمی‌آیند.",
+        visual: () => sequence([
+          ["نقش Docker", "مدیر چرخه عمر کانتینر: ساخت ایمیج، اجرا، شبکه، لاگ و توقف."],
+          ["نقش Docker Desktop", "رابط و موتور اجرایی روی ویندوز؛ معمولاً با WSL2 در پس‌زمینه کار می‌کند."],
+          ["بدون آن‌ها", "برای هر بخش آزمایش به سخت‌افزار جدا یا چند ماشین مجازی سنگین نیاز است."],
+          ["با آن‌ها", "چند کانتینر سبک روی همان سیستم اجرا می‌شوند و چند شبکه مستقل برای حمله و دفاع آماده می‌شود."]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "ابزار ۲",
+        title: "Containerlab چیست و چرا مهم است؟",
+        lead: "Containerlab ابزاری تخصصی برای ساخت آزمایشگاه شبکه با کانتینر است. به‌جای اینکه هر روتر را دستی راه بیندازید، توپولوژی را در یک فایل می‌نویسید: کدام دستگاه‌ها وجود دارند، چه ایمیجی دارند، و کدام پورت‌ها به هم وصل‌اند. سپس Containerlab همان شبکه را به‌صورت خودکار با کانتینر می‌سازد.",
+        note: "هدف Containerlab نزدیک کردن آزمایش به شبکه واقعی است: چند روتر، چند لینک، و پروتکل‌هایی مثل BGP.",
+        visual: () => sequence([
+          ["ایده اصلی", "شبکه را مثل یک نقشه تعریف می‌کنید؛ Containerlab آن نقشه را زنده می‌کند."],
+          ["فایل توپولوژی", "در فایلی مثل topology.clab.yml مشخص می‌کنید هر گره چیست و به چه گره‌ای وصل است."],
+          ["ساخت خودکار", "برای هر روتر یا سرویس یک کانتینر می‌سازد و لینک‌های بین آن‌ها را برقرار می‌کند."],
+          ["کاربرد شبکه‌ای", "برای سناریوهایی مثل BGP، ASهای جدا، حمله مسیر و تست دفاع بسیار مناسب است."],
+          ["مزیت نسبت به کار دستی", "نیازی نیست چندین روتر را جداگانه پیکربندی و به هم وصل کنید؛ کل لاب یک‌جا بالا می‌آید."],
+          ["در پروژه ما", "ابتدا Containerlab انتخاب شد؛ روی ویندوز/Docker Desktop بعضی لینک‌ها پایدار نبود، برای همین همان ایده با Compose پیاده شد."]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "فایل توپولوژی",
+        title: "آزمایشگاه را با topology.clab.yml ساختیم",
+        lead: "این فایل نقشه آزمایشگاه برای Containerlab است: نام لاب، دستگاه‌ها، ایمیج‌ها، فایل‌های تنظیمات، و لینک‌های بین آن‌ها. با یک فرمان deploy همان شبکه بالا می‌آید.",
+        note: "فرمان اصلی: containerlab deploy -t topology.clab.yml",
+        wide: true,
+        visual: () => containerlabYamlSlide()
+      },
+      {
+        chapter: "tool",
+        kicker: "ابزار ۳",
+        title: "Docker Compose چیست؟",
+        lead: "Docker Compose ابزاری برای تعریف و اجرای هم‌زمان چند کانتینر است. وقتی آزمایش فقط یک جعبه نیست و چند روتر، چند سایت و یک سرویس امنیتی باید با هم کار کنند، همه را در فایل docker-compose.yml می‌نویسید: سرویس‌ها، شبکه‌ها، آدرس‌ها و حجم‌های تنظیمات. بعد با یک فرمان کل آزمایشگاه بالا می‌آید.",
+        note: "Compose ابزار عمومی‌تر از Containerlab است؛ برای هماهنگی چند سرویس ساخته شده، نه فقط توپولوژی شبکه.",
+        visual: () => sequence([
+          ["کانتینر تکی", "با docker run فقط یک برنامه اجرا می‌شود؛ برای تست خیلی ساده کافی است."],
+          ["چند سرویس با هم", "Compose کل لاب را یک‌جا تعریف و مدیریت می‌کند: روترها، وب، RPKI و کلاینت."],
+          ["فایل واحد", "شبکه‌ها و IPها در همان فایل مشخص می‌شوند تا سرویس‌ها بتوانند با هم حرف بزنند."],
+          ["نقش در این پروژه", "بعد از مشکل لینک در Containerlab روی ویندوز، همان معماری لاب با Compose پایدار اجرا شد."]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "مسیر اجرا",
+        title: "در عمل چه مسیری طی شد؟",
+        lead: "ابتدا Containerlab انتخاب شد، چون برای آزمایشگاه شبکه طراحی شده است. روی ویندوز و Docker Desktop، اتصال شبکه‌ای میان برخی کانتینرها پایدار نبود. بنابراین همان معماری با Docker Compose پیاده‌سازی شد تا اجرا پایدار بماند.",
+        visual: () => sequence([
+          ["هدف", "ساخت چند AS و مشاهده زنده حمله و دفاع"],
+          ["ابزار میانی", "روترهای FRR برای BGP و Routinator برای RPKI"],
+          ["خروجی", "آزمایش قابل اجرا همراه با همین صفحه نمایش"]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "ابزار میانی",
+        title: "ابزار میانی آزمایش چه هستند؟",
+        lead: "ابزار میانی همان اجزایی‌اند که هسته آزمایش را می‌سازند؛ نه رابط کاربری. در این کار دو جزء اصلی داریم: روترهای FRR و سرویس Routinator.",
+        visual: () => sequence([
+          ["FRR", "نرم‌افزار روتر که داخل کانتینر اجرا می‌شود و مانند یک روتر واقعی، مسیرها را میان شبکه‌ها رد و بدل می‌کند."],
+          ["BGP", "پروتکلی که با آن شبکه‌ها دسترسی خود به بازه‌های آدرس را اعلام می‌کنند. در این آزمایش، FRR نقش پیاده‌سازی BGP را دارد."],
+          ["Routinator", "سرویسی که مجوزهای مسیر را نگه می‌دارد و در اختیار روترها قرار می‌دهد تا مشخص شود کدام AS اجازه اعلام کدام بازه را دارد."],
+          ["RPKI", "سامانه مجوز رسمی برای اعلام مسیر. مالک بازه مجوز صادر می‌کند و روترها اعلام‌ها را با آن مقایسه می‌کنند. Routinator در این آزمایش همان مجوزها را تأمین می‌کند."]
+        ])
+      },
+      {
+        chapter: "tool",
+        kicker: "اجزای آزمایش",
+        title: "آزمایش از چه اجزایی تشکیل شده است؟",
+        lead: "همه اجزا روی Docker اجرا می‌شوند: چند روتر آزمایشی، دو سرویس وب (واقعی و جعلی)، یک کلاینت برای تست، و همین داشبورد برای نمایش نتیجه.",
+        visual: () => record("اجزای آزمایش", [
+          ["Docker", "بستر اجرا", "کانتینرها را اجرا و مدیریت می‌کند"],
+          ["FRR", "روتر آزمایشی", "با BGP مسیرها را مبادله می‌کند"],
+          ["Routinator", "تأمین‌کننده RPKI", "مجوز اعلام مسیر را در اختیار روترها می‌گذارد"],
+          ["این صفحه", "داشبورد", "نتیجه آزمایش را نمایش می‌دهد"]
+        ])
+      },
+      {
+        chapter: "rpki",
+        kicker: "تعاریف دفاع",
+        title: "RPKI، ROA و ROV چه تفاوتی دارند؟",
+        lead: "این سه مفهوم به هم مربوط‌اند، ولی یکی نیستند. RPKI زیرساخت است، ROA خودِ مجوز است، و ROV عمل بررسی آن مجوز روی روتر است.",
+        note: "RPKI زیرساخت است، ROA مجوز داخل آن است، ROV بررسی آن مجوز روی روتر است.",
+        visual: () => sequence([
+          ["RPKI", "سامانه کلی مجوز مسیر. مثل یک زیرساخت اعتماد مشخص می‌کند کدام AS حق اعلام کدام بازه را دارد. خودش مسیر را فیلتر نمی‌کند؛ فقط منبع حقیقت را نگه می‌دارد. در لاب ما Routinator همین نقش را دارد."],
+          ["ROA", "خودِ مجوز امضاشده داخل RPKI است: کدام AS، کدام Prefix، و تا چه طولی (maxLength). مثال لاب: AS65010 برای 203.0.113.0/24 با maxLength=24. بنابراین /25 از AS65020 نامعتبر است."],
+          ["ROV", "عمل بررسی روی روتر. مسیر BGP با مجوزها مقایسه می‌شود: Valid قبول، Invalid رد، NotFound معمولاً قبول. در لاب ما با route-map RPKI-IN روشن می‌شود و مسیر جعلی را کنار می‌گذارد."]
+        ])
+      },
+      {
+        chapter: "topo",
+        kicker: "نقشه آزمایشگاه",
+        title: "نمای کلی شبکه آزمایش",
+        lead: "این نقشه همه دستگاه‌ها، لینک‌های BGP و مسیر ترافیک را نشان می‌دهد. Transit در مرکز است؛ Origin و Hijacker هر کدام سایت خود را دارند؛ Validator و Client در سمت راست مسیر را مشاهده می‌کنند.",
+        note: "خط سبز مسیر سالم است؛ خط نارنجی مسیر حمله. لینک بنفش اتصال RPKI است.",
+        wide: true,
+        visual: () => labNetworkMap()
+      },
+      {
+        chapter: "topo",
+        kicker: "جزئیات نقش‌ها",
+        title: "هر نقش چه وظیفه‌ای دارد؟",
+        lead: "مالک واقعی بازه را به‌درستی اعلام می‌کند. مهاجم بازه‌ای دقیق‌تر و غیرمجاز می‌فرستد. شبکه میانی مسیرها را میان دیگران پخش می‌کند. شبکه آزمون نتیجه را می‌بیند و در صورت نیاز دفاع را فعال می‌کند.",
+        visual: () => sequence([
+          ["مالک واقعی", "بازه 203.0.113.0/24 را به‌صورت مجاز اعلام می‌کند."],
+          ["مهاجم", "بازه دقیق‌تر 203.0.113.0/25 را بدون مجوز اعلام می‌کند."],
+          ["شبکه میانی", "مسیرها را میان سایر شبکه‌ها مبادله می‌کند."],
+          ["شبکه آزمون و کلاینت", "مشخص می‌کند درخواست کاربر در عمل به کدام صفحه می‌رسد."]
+        ])
+      },
+      {
+        chapter: "hijack",
+        kicker: "سناریوی حمله",
+        title: "حمله چگونه انجام می‌شود؟",
+        lead: "مهاجم همان بازه را با طول پیشوند بلندتر اعلام می‌کند. روترها معمولاً مسیر دقیق‌تر را ترجیح می‌دهند؛ در نتیجه بخشی از ترافیک به سمت مهاجم می‌رود و کاربر صفحه جعلی را می‌بیند.",
+        note: "در این سناریو نیازی به نفوذ به خود سایت نیست؛ تنها اعلام مسیر تغییر می‌کند.",
+        visual: () => paired(
+          ["پیش از حمله", "فقط مسیر معتبر دیده می‌شود", "کاربر صفحه واقعی را می‌بیند", "واقعی"],
+          ["پس از حمله", "مسیر دقیق‌تر و جعلی نیز ظاهر می‌شود", "کاربر صفحه جعلی را می‌بیند", "جعلی"]
+        )
+      },
+      {
+        chapter: "rpki",
+        kicker: "سناریوی دفاع",
+        title: "RPKI چگونه از مسیر محافظت می‌کند؟",
+        lead: "در RPKI، مالک بازه یک مجوز امضاشده به نام ROA صادر می‌کند. روترها می‌توانند هر اعلام مسیر را با این مجوز مقایسه کنند. به این فرآیند بررسی، ROV گفته می‌شود.",
+        visual: () => record("محتوای مجوز (ROA)", [
+          ["مالک مجاز", "AS65010", "فقط این شبکه اجازه اعلام دارد"],
+          ["بازه آدرس", "203.0.113.0/24", "بازه اصلی"],
+          ["حداکثر طول", "حداکثر /24", "پیشوند دقیق‌تر مجاز نیست"],
+          ["اعلام /25 مهاجم", "نامعتبر", "باید رد شود"]
+        ])
+      },
+      {
+        chapter: "rpki",
+        kicker: "نکته کلیدی",
+        title: "دفاع فقط در یک نقطه کافی نیست",
+        lead: "اگر فقط شبکه انتهایی مسیر نامعتبر را کنار بگذارد، اما شبکه میانی همچنان آن را بپذیرد، ترافیک ممکن است در میانه مسیر منحرف شود.",
+        note: "به همین دلیل در آزمایش، دفاع هم در شبکه آزمون و هم در شبکه میانی فعال می‌شود.",
+        visual: () => paired(
+          ["دفاع فقط در انتها", "مسیر نامعتبر به خود شبکه نمی‌رسد", "اما در میانه مسیر همچنان مشکل باقی می‌ماند", "ضعیف"],
+          ["دفاع در مسیر عبور", "مسیر نامعتبر زودتر حذف می‌شود", "کاربر دوباره به سایت واقعی می‌رسد", "قوی‌تر"]
+        )
+      },
+      {
+        chapter: "live",
+        kicker: "نمایش عملی",
+        title: "کنسول زنده آزمایش",
+        lead: "این پنل وضعیت فاز آزمایش، مسیر فعلی ترافیک، جدول BGP روی Validator و cache مربوط به RPKI را نشان می‌دهد. سه مرحله را به‌ترتیب اجرا کنید.",
+        note: "برای داده زنده باید سرویس demo-ui روی پورت 8088 در حال اجرا باشد.",
+        live: true,
+        wide: true,
+        visual: () => livePanel()
+      },
+      {
+        chapter: "lab",
+        kicker: "جمع‌بندی",
+        title: "نتیجه آزمایش چه بود؟",
+        lead: "بدون دفاع، حمله با پیشوند دقیق‌تر موفق می‌شود. با مجوز معتبر و فعال‌سازی ROV، مسیر جعلی کنار گذاشته می‌شود. با این حال اگر دفاع به‌صورت فراگیر اعمال نشود، همچنان احتمال انحراف ترافیک وجود دارد.",
+        visual: () => sequence([
+          ["بدون دفاع", "ترافیک به صفحه جعلی هدایت می‌شود."],
+          ["با دفاع", "مسیر جعلی حذف می‌شود و مقصد واقعی بازمی‌گردد."],
+          ["محدودیت", "RPKI مؤثر است، اما به‌تنهایی همه تهدیدهای مسیریابی را پوشش نمی‌دهد."]
+        ])
+      }
+    ];
+
+    let index = 0;
+    let liveBound = false;
+
+    const els = {
+      stage: document.getElementById("stage"),
+      kicker: document.getElementById("kicker"),
+      heading: document.getElementById("heading"),
+      lead: document.getElementById("lead"),
+      note: document.getElementById("note"),
+      visual: document.getElementById("visual"),
+      chapter: document.getElementById("chapter"),
+      stepCount: document.getElementById("stepCount"),
+      progress: document.getElementById("progress"),
+      prevBtn: document.getElementById("prevBtn"),
+      nextBtn: document.getElementById("nextBtn"),
+      menuBtn: document.getElementById("menuBtn"),
+      refreshBtn: document.getElementById("refreshBtn"),
+      menu: document.getElementById("menu"),
+      menuList: document.getElementById("menuList")
+    };
+
+    function coverVisual(title, text){
+      return `<div class="cover-visual"><div class="big" lang="en" dir="ltr">${esc(title)}</div><div class="small">${esc(text)}</div></div>`;
+    }
+    function sequence(items){
+      return `<ol class="sequence exhibit">${items.map(([t,d],i)=>`<li style="--i:${i}"><b>${i+1}</b><div><strong>${esc(t)}</strong><span>${esc(d)}</span></div></li>`).join("")}</ol>`;
+    }
+    function paired(a,b){
+      const mk = (item,i)=>`<article class="compare-part" style="--i:${i}"><strong dir="ltr">${esc(item[0])}</strong><h2>${esc(item[1])}</h2><p>${esc(item[2])}</p><code dir="ltr">${esc(item[3])}</code></article>`;
+      return `<div class="paired exhibit">${mk(a,0)}${mk(b,1)}</div>`;
+    }
+    function record(label, rows){
+      return `<div class="record exhibit"><div class="terminal-head" dir="ltr">${esc(label)}</div><dl>${rows.map(([k,v,d],i)=>`<div class="record-row" style="--i:${i}"><dt dir="ltr">${esc(k)}</dt><dd><strong>${esc(v)}</strong><span>${esc(d)}</span></dd></div>`).join("")}</dl></div>`;
+    }
+    function containerlabYamlSlide(){
+      return `<div class="yaml-lab exhibit">
+<pre><span class="cmt"># topology.clab.yml — نقشه آزمایشگاه</span>
+<span class="key">name</span>: <span class="val">bgp-rpki</span>                    <span class="cmt"># نام لاب</span>
+
+<span class="key">mgmt</span>:
+  network: clab                   <span class="cmt"># شبکه مدیریت کانتینرها</span>
+  ipv4-subnet: 172.20.20.0/24
+
+<span class="key">topology</span>:
+  <span class="key">nodes</span>:                          <span class="cmt"># دستگاه‌ها</span>
+    transit / origin / hijacker / validator:
+      kind: linux
+      image: frrouting/frr:latest <span class="cmt"># روتر BGP</span>
+      binds: configs/.../frr.conf <span class="cmt"># تنظیمات روتر</span>
+      exec: frrinit.sh restart    <span class="cmt"># استارت FRR</span>
+
+    routinator:
+      image: nlnetlabs/routinator <span class="cmt"># سرویس RPKI / ROA</span>
+      binds: slurm.json
+
+    origin-web / decoy-web:
+      image: nginx:1.27-alpine    <span class="cmt"># سایت واقعی و جعلی</span>
+
+    client:
+      image: alpine:3.20          <span class="cmt"># کاربر تست + curl</span>
+
+  <span class="key">links</span>:                          <span class="cmt"># کابل‌های بین دستگاه‌ها</span>
+    - origin ↔ transit
+    - hijacker ↔ transit
+    - validator ↔ transit
+    - validator ↔ routinator
+    - origin ↔ origin-web
+    - hijacker ↔ decoy-web
+    - validator ↔ client</pre>
+<div class="yaml-notes">
+  <div><strong>name</strong> شناسه آزمایشگاه برای Containerlab.</div>
+  <div><strong>nodes</strong> هر دستگاه: ایمیج، فایل تنظیمات (binds)، و فرمان شروع (exec/cmd).</div>
+  <div><strong>links</strong> اتصال پورت‌ها؛ مثل کابل فیزیکی بین روترها و سرویس‌ها.</div>
+  <div><strong>راه‌اندازی</strong> نصب Containerlab → نوشتن YAML → <span dir="ltr">containerlab deploy -t topology.clab.yml</span> → تست با vtysh و curl.</div>
+  <div><strong>نکته پروژه</strong> روی ویندوز/Docker Desktop بعضی لینک‌ها پایدار نبود؛ همان معماری بعداً با Docker Compose اجرا شد.</div>
+</div>
+</div>`;
+    }
+    function labNetworkMap(){
+      return `<div class="lab-map-wrap exhibit" dir="ltr">
+<svg viewBox="0 0 960 640" role="img" aria-label="Lab network topology">
+  <defs>
+    <marker id="arrOk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f8f63"/>
+    </marker>
+    <marker id="arrBad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#a14a36"/>
+    </marker>
+    <filter id="soft" x="-8%" y="-8%" width="116%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#1d3a3222"/>
+    </filter>
+  </defs>
+
+  <!-- traffic path highlights -->
+  <path d="M460 500 L460 430 L460 340 L145 340 L145 175" fill="none" stroke="#1f8f63" stroke-width="6" stroke-linecap="round" opacity=".26" marker-end="url(#arrOk)"/>
+  <path d="M460 500 L460 430 L460 340 L785 340 L785 175" fill="none" stroke="#a14a36" stroke-width="5" stroke-dasharray="10 7" stroke-linecap="round" opacity=".32" marker-end="url(#arrBad)"/>
+
+  <!-- physical / BGP links -->
+  <g stroke="#245b86" stroke-width="2.5" fill="none">
+    <line x1="145" y1="135" x2="145" y2="220"/>
+    <line x1="230" y1="275" x2="380" y2="300"/>
+    <line x1="785" y1="135" x2="785" y2="220"/>
+    <line x1="700" y1="275" x2="540" y2="300"/>
+    <line x1="460" y1="360" x2="460" y2="420"/>
+    <line x1="460" y1="520" x2="460" y2="545"/>
+  </g>
+  <line x1="545" y1="470" x2="700" y2="470" stroke="#5b478b" stroke-width="2.5" stroke-dasharray="6 5"/>
+
+  <!-- link labels -->
+  <g fill="#4e6870" font-size="11.5" font-family="Consolas,monospace" text-anchor="middle">
+    <text x="70" y="185">203.0.113.0/24</text>
+    <text x="290" y="268">BGP 10.1.1.0/24</text>
+    <text x="870" y="185">203.0.113.10/25</text>
+    <text x="640" y="268">BGP 10.1.2.0/24</text>
+    <text x="400" y="400">BGP 10.1.3.0/24</text>
+    <text x="400" y="540">192.0.2.0/24</text>
+    <text x="625" y="458" fill="#5b478b">RTR 10.0.99.0/24</text>
+  </g>
+
+  <!-- devices -->
+  ${mapNode(60,45,170,90,"#e9f5ef","#086f63","Origin-web","سایت واقعی","203.0.113.10")}
+  ${mapNode(60,220,170,110,"#e9f5ef","#086f63","Origin","AS65010 · FRR","اعلان /24 مجاز")}
+  ${mapNode(380,240,160,120,"#ecf3ff","#245b86","Transit","AS65000 · FRR","مرکز پخش BGP")}
+  ${mapNode(700,45,170,90,"#fff0e8","#a14a36","Decoy-web","سایت جعلی","همان IP مقصد")}
+  ${mapNode(700,220,170,110,"#fff0e8","#a14a36","Hijacker","AS65020 · FRR","اعلان /25 جعلی")}
+  ${mapNode(375,420,170,100,"#f2effa","#5b478b","Validator","AS65001 · FRR","مشاهده + ROV")}
+  ${mapNode(375,545,170,80,"#f6faf8","#48636a","Client","Alpine + curl","درخواست HTTP")}
+  ${mapNode(700,430,170,80,"#f2effa","#5b478b","Routinator","سرویس RPKI","ROA / maxLength=24")}
+
+  <!-- footer summary -->
+  <g font-family="Shabnam,Tahoma,sans-serif" font-size="12.5" fill="#172e37">
+    <text x="40" y="30" fill="#086f63" font-weight="700">سمت چپ: مسیر مجاز</text>
+    <text x="700" y="30" fill="#a14a36" font-weight="700" text-anchor="end">سمت راست: مسیر حمله</text>
+  </g>
+</svg>
+<div class="lab-legend">
+  <span class="ok"><i></i> مسیر سالم</span>
+  <span class="bad"><i style="border-top-style:dashed"></i> مسیر حمله</span>
+  <span class="bgp"><i></i> لینک BGP</span>
+  <span class="rtr"><i style="border-top-style:dashed"></i> لینک RPKI</span>
+</div>
+<div class="lab-legend" style="margin-top:-.2rem">
+  <span dir="ltr">سالم: Client → Validator → Transit → Origin → Origin-web</span>
+  <span dir="ltr">حمله: Client → Validator → Transit → Hijacker → Decoy-web</span>
+</div>
+</div>`;
+    }
+    function mapNode(x,y,w,h,bg,stroke,title,sub,meta){
+      return `<g filter="url(#soft)">
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${bg}" stroke="${stroke}" stroke-width="2"/>
+        <text x="${x+w/2}" y="${y+28}" text-anchor="middle" fill="${stroke}" font-size="15" font-weight="700" font-family="Consolas,monospace">${esc(title)}</text>
+        <text x="${x+w/2}" y="${y+50}" text-anchor="middle" fill="#172e37" font-size="13" font-family="Shabnam,Tahoma,sans-serif">${esc(sub)}</text>
+        <text x="${x+w/2}" y="${y+72}" text-anchor="middle" fill="#4e6870" font-size="12" font-family="Consolas,monospace">${esc(meta)}</text>
+      </g>`;
+    }
+    function livePanel(){
+      return `<div class="live-panel exhibit" id="liveRoot">
+        <div class="ops-banner down" id="result">
+          <div class="ops-top">
+            <div>
+              <div class="ops-phase" id="phaseLabel">PHASE · CONNECTING</div>
+              <h3 class="ops-title" id="resultTitle">در حال اتصال به lab…</h3>
+              <p class="ops-detail" id="phaseDetail">پروب HTTP کلاینت به 203.0.113.10 و خواندن RIB از Validator</p>
+            </div>
+            <div class="ops-meta" id="opsMeta"></div>
+          </div>
+        </div>
+        <div class="path-flow" id="pathFlow" dir="ltr"><span class="arrow">traffic path…</span></div>
+        <div class="actions">
+          <div class="action-card">
+            <button class="safe" type="button" data-act="hijack/off">۱) Baseline · Hijack OFF</button>
+            <pre class="cmd-preview" dir="ltr"><span class="cmt"># hijacker · AS65020</span>
+vtysh
+conf t
+ router bgp 65020
+  address-family ipv4 unicast
+   <span class="hi">no network 203.0.113.0/25</span>
+  exit-af
+ end</pre>
+          </div>
+          <div class="action-card">
+            <button class="attack" type="button" data-act="hijack/on">۲) Announce /25 · Hijack ON</button>
+            <pre class="cmd-preview" dir="ltr"><span class="cmt"># hijacker · AS65020</span>
+vtysh
+conf t
+ router bgp 65020
+  address-family ipv4 unicast
+   <span class="hi">network 203.0.113.0/25</span>
+  exit-af
+ end</pre>
+          </div>
+          <div class="action-card">
+            <button class="rov" type="button" data-act="rov/on">۳) Enable ROV · Filter Invalid</button>
+            <pre class="cmd-preview" dir="ltr"><span class="cmt"># validator + transit</span>
+<span class="hi">neighbor … route-map RPKI-IN in</span>
+rpki start
+clear ip bgp * soft in
+<span class="cmt"># drop Invalid on AS65001 &amp; AS65000</span></pre>
+          </div>
+          <div class="action-card">
+            <button type="button" data-act="rov/off">Disable ROV</button>
+            <pre class="cmd-preview" dir="ltr"><span class="cmt"># validator + transit</span>
+<span class="hi">no neighbor … route-map RPKI-IN in</span>
+clear ip bgp * soft in
+<span class="cmt"># ROV filter removed</span></pre>
+          </div>
+        </div>
+        <div class="chips">
+          <span class="chip" id="chip1">Baseline</span>
+          <span class="chip" id="chip2">Hijack</span>
+          <span class="chip" id="chip3">ROV</span>
+        </div>
+        <div class="nodes-row" id="nodesRow"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Best</th>
+              <th>RPKI</th>
+              <th>Prefix</th>
+              <th>Next-hop</th>
+              <th>AS_PATH</th>
+              <th>Origin AS</th>
+            </tr>
+          </thead>
+          <tbody id="prefixes"><tr><td colspan="6">…</td></tr></tbody>
+        </table>
+        <div class="console-tabs" id="consoleTabs">
+          <button type="button" class="active" data-pane="bgp">BGP RIB · Validator</button>
+          <button type="button" data-pane="rpki">RPKI Cache</button>
+          <button type="button" data-pane="cmdout">vtysh Output</button>
+        </div>
+        <pre class="console-pane" id="bgp" data-pane="bgp">show bgp ipv4 unicast</pre>
+        <pre class="console-pane" id="rpki" data-pane="rpki" hidden>show rpki prefix-table</pre>
+        <pre class="console-pane" id="cmdout" data-pane="cmdout" hidden>بعد از اجرای هر دکمه، خروجی واقعی vtysh اینجا می‌آید.</pre>
+      </div>`;
+    }
+    function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
+
+    function render(){
+      const s = slides[index];
+      els.stage.dataset.chapter = s.chapter;
+      els.stage.classList.toggle("wide-map", !!s.wide);
+      els.kicker.textContent = s.kicker;
+      els.heading.innerHTML = s.title;
+      els.lead.textContent = s.lead;
+      if (s.note){
+        els.note.hidden = false;
+        els.note.textContent = s.note;
+      } else {
+        els.note.hidden = true;
+        els.note.textContent = "";
+      }
+      els.visual.innerHTML = s.visual();
+      els.chapter.textContent = chapters[s.chapter] || "آزمایش";
+      els.stepCount.textContent = `${index+1} / ${slides.length}`;
+      els.progress.value = ((index+1)/slides.length)*100;
+      els.prevBtn.disabled = index === 0;
+      els.nextBtn.textContent = index === slides.length-1 ? "پایان" : "بعدی";
+      els.refreshBtn.hidden = !s.live;
+      liveBound = false;
+      if (s.live) bindLive();
+      buildMenu();
+    }
+
+    function buildMenu(){
+      els.menuList.innerHTML = slides.map((s,i)=>`<button class="quiet" type="button" data-go="${i}" style="justify-content:space-between;width:100%"><span>${esc(s.title)}</span><span style="color:var(--muted)">${i+1}</span></button>`).join("");
+    }
+
+    async function api(path, method="GET"){
+      const res = await fetch(path, {method});
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "خطای API");
+      return data;
+    }
+
+    function applyLive(data){
+      const box = document.getElementById("result");
+      const title = document.getElementById("resultTitle");
+      if (!box || !title) return;
+      const state = data.http?.state || "down";
+      const phase = data.phase || {};
+      box.className = "ops-banner " + state;
+      document.getElementById("phaseLabel").textContent = "PHASE · " + (phase.label || state.toUpperCase());
+      title.textContent = data.http?.title || "—";
+      document.getElementById("phaseDetail").textContent = phase.detail || "وضعیت HTTP کلاینت";
+      const meta = document.getElementById("opsMeta");
+      meta.innerHTML = [
+        phase.best_prefix ? `<code>best ${esc(phase.best_prefix)}</code>` : "",
+        phase.lpm_winner ? `<code>LPM ${esc(phase.lpm_winner)}</code>` : "",
+        phase.best_as_path ? `<code>AS_PATH ${esc(phase.best_as_path)}</code>` : ""
+      ].filter(Boolean).join("");
+
+      const hops = phase.traffic_path || [];
+      const pathEl = document.getElementById("pathFlow");
+      if (hops.length){
+        const hot = state === "hijacked";
+        pathEl.innerHTML = hops.map((h,i)=>{
+          const cls = hot && (h === "Hijacker" || h === "Decoy-web") ? "hop hot"
+            : (!hot && (h === "Origin" || h === "Origin-web") ? "hop ok" : "hop");
+          return `${i?`<span class="arrow">→</span>`:""}<span class="${cls}">${esc(h)}</span>`;
+        }).join("");
+      } else {
+        pathEl.innerHTML = `<span class="arrow">مسیر ترافیک در دسترس نیست</span>`;
+      }
+
+      const rows = data.prefixes || [];
+      const tb = document.getElementById("prefixes");
+      tb.innerHTML = rows.length ? rows.map(r=>{
+        const best = r.best ? `<span class="best-mark">▶</span>` : "";
+        const label = r.rpki_label || r.rpki || "?";
+        return `<tr class="${r.best?"best-row":""}">
+          <td>${best}</td>
+          <td><span class="tag ${esc(r.rpki||"?")}">${esc(r.rpki||"?")}</span> <span dir="ltr" style="color:var(--muted);font-size:.74rem">${esc(label)}</span></td>
+          <td dir="ltr">${esc(r.prefix)}</td>
+          <td dir="ltr">${esc(r.nexthop||"—")}</td>
+          <td dir="ltr">${esc(r.as_path||"—")}</td>
+          <td dir="ltr">${esc(r.origin_as||"—")}</td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="6">هیچ prefix مربوط به 203.0.113 در RIB نیست</td></tr>`;
+
+      document.getElementById("bgp").textContent = data.bgp_text || "—";
+      document.getElementById("rpki").textContent = data.rpki_text || "—";
+      if (typeof data.output === "string"){
+        const out = document.getElementById("cmdout");
+        out.textContent = data.output.trim() || "(بدون خروجی متنی از vtysh)";
+        const root = document.getElementById("liveRoot");
+        root?.querySelectorAll("#consoleTabs button").forEach(b=>{
+          b.classList.toggle("active", b.dataset.pane === "cmdout");
+        });
+        root?.querySelectorAll(".console-pane").forEach(p=>{
+          p.hidden = p.dataset.pane !== "cmdout";
+        });
+      }
+
+      const nodes = document.getElementById("nodesRow");
+      const containers = data.containers || {};
+      nodes.innerHTML = Object.keys(containers).map(k=>{
+        const up = containers[k] === "up";
+        return `<span class="node-pill ${up?"up":"down"}">${esc(k)} · ${up?"up":"down"}</span>`;
+      }).join("");
+
+      const has25 = rows.some(p => String(p.prefix).includes("/25"));
+      const origin = state === "origin";
+      const hijacked = state === "hijacked";
+      const phaseId = phase.id || "";
+      document.getElementById("chip1").classList.toggle("active", phaseId === "baseline" || (origin && !has25));
+      document.getElementById("chip2").classList.toggle("active", phaseId === "hijack" || hijacked);
+      if (hijacked || phaseId === "hijack") document.getElementById("chip2").dataset.seen = "1";
+      document.getElementById("chip3").classList.toggle("active", phaseId === "rov" || (origin && has25 && document.getElementById("chip2").dataset.seen === "1"));
+    }
+
+    function bindLive(){
+      if (liveBound) return;
+      liveBound = true;
+      const root = document.getElementById("liveRoot");
+      root?.querySelectorAll("button[data-act]").forEach(btn=>{
+        btn.addEventListener("click", async ()=>{
+          root.querySelectorAll("button[data-act]").forEach(b=>b.disabled=true);
+          try{
+            const data = await api("/api/"+btn.dataset.act, "POST");
+            applyLive(data);
+          }catch(e){
+            const t = document.getElementById("resultTitle");
+            if (t) t.textContent = "خطا: " + e.message;
+          }finally{
+            root.querySelectorAll("button[data-act]").forEach(b=>b.disabled=false);
+          }
+        });
+      });
+      root?.querySelectorAll("#consoleTabs button").forEach(btn=>{
+        btn.addEventListener("click", ()=>{
+          root.querySelectorAll("#consoleTabs button").forEach(b=>b.classList.remove("active"));
+          btn.classList.add("active");
+          root.querySelectorAll(".console-pane").forEach(p=>{
+            p.hidden = p.dataset.pane !== btn.dataset.pane;
+          });
+        });
+      });
+      api("/api/status").then(applyLive).catch(()=>{
+        const t = document.getElementById("resultTitle");
+        if (t) t.textContent = "API در دسترس نیست · demo-ui را روی :8088 اجرا کنید";
+      });
+    }
+
+    els.prevBtn.addEventListener("click", ()=>{ if(index>0){ index--; render(); }});
+    els.nextBtn.addEventListener("click", ()=>{ if(index<slides.length-1){ index++; render(); }});
+    els.menuBtn.addEventListener("click", ()=> els.menu.showModal());
+    els.menuList.addEventListener("click", (e)=>{
+      const btn = e.target.closest("[data-go]");
+      if (!btn) return;
+      index = Number(btn.dataset.go);
+      els.menu.close();
+      render();
+    });
+    els.refreshBtn.addEventListener("click", ()=> api("/api/status").then(applyLive).catch(()=>{}));
+    window.addEventListener("keydown", (e)=>{
+      if (e.key === "ArrowLeft" || e.key === "PageDown") { e.preventDefault(); els.nextBtn.click(); }
+      if (e.key === "ArrowRight" || e.key === "PageUp") { e.preventDefault(); els.prevBtn.click(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>
