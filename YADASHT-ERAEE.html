@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>یادداشت کنار ارائه · BGP Hijack + RPKI</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.0/dist/font-face.css" />
+  <style>
+    :root{
+      --ink:#172e37; --muted:#4e6870; --line:#d5e0dc; --teal:#086f63;
+      --paper:#f7faf9; --card:#fff; --code-bg:#0f1714; --code:#dcefe8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Shabnam,Tahoma,sans-serif; color:var(--ink);
+      background:var(--paper); line-height:1.75; padding:1.25rem;
+    }
+    .wrap{max-width:52rem; margin:0 auto}
+    h1{font-size:1.55rem; margin:0 0 .35rem; color:var(--teal)}
+    .sub{color:var(--muted); margin:0 0 1.25rem; font-size:.95rem}
+    .slide{
+      background:var(--card); border:1px solid var(--line); border-radius:1rem;
+      padding:1rem 1.15rem; margin:0 0 .9rem;
+      break-inside:avoid; page-break-inside:avoid;
+    }
+    .slide .num{
+      display:inline-block; background:#e9f5ef; color:var(--teal);
+      border:1px solid #c8e0d7; border-radius:.55rem; padding:.15rem .55rem;
+      font-size:.8rem; font-weight:700; margin-left:.45rem
+    }
+    .slide h2{display:inline; font-size:1.05rem; margin:0; line-height:1.5}
+    .slide p, .slide li{font-size:.92rem; color:var(--ink)}
+    .slide ul, .slide ol{margin:.45rem 0 .2rem; padding-right:1.2rem}
+    .tip{
+      margin-top:.65rem; padding:.55rem .7rem; border-radius:.75rem;
+      background:#eef7f1; border:1px solid #c8e0d7; font-size:.88rem
+    }
+    .warn{
+      margin-top:.65rem; padding:.55rem .7rem; border-radius:.75rem;
+      background:#fff0e8; border:1px solid #edd0bf; font-size:.88rem
+    }
+    code, .ltr, pre{
+      direction:ltr; unicode-bidi:isolate; text-align:left;
+      font-family:Consolas,"Courier New",monospace;
+    }
+    code{
+      display:inline-block; background:#eef3f1; padding:.05rem .35rem;
+      border-radius:.35rem; font-size:.84em; color:#0f3d36
+    }
+    pre{
+      background:var(--code-bg); color:var(--code); padding:.7rem .85rem;
+      border-radius:.75rem; overflow:auto; font-size:.8rem; line-height:1.45;
+      margin:.55rem 0 0
+    }
+    table{width:100%; border-collapse:collapse; margin:.5rem 0; font-size:.86rem}
+    th,td{border:1px solid var(--line); padding:.4rem .5rem; text-align:right}
+    th{background:#f6faf8; color:var(--muted)}
+    td.ltr, th.ltr{text-align:left; direction:ltr}
+    .toc{background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1rem 1.15rem; margin-bottom:1rem}
+    .toc ol{margin:.4rem 0 0; padding-right:1.2rem; columns:2; gap:1.5rem}
+    .toc a{color:var(--teal); text-decoration:none; font-size:.88rem}
+    .toc a:hover{text-decoration:underline}
+    @media print{
+      body{background:#fff; padding:.4rem}
+      .slide{box-shadow:none; border-color:#ccc}
+      .toc{break-after:page}
+      a{color:inherit; text-decoration:none}
+    }
+    @media (max-width:700px){ .toc ol{columns:1} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>یادداشت کنار ارائه</h1>
+    <p class="sub">ترتیب اسلایدها · اصطلاحات فنی چپ‌به‌راست · برای خواندن کنار دست هنگام ارائه</p>
+
+    <nav class="toc">
+      <strong>فهرست اسلایدها</strong>
+      <ol>
+        <li><a href="#s1">هدف آزمایش</a></li>
+        <li><a href="#s2">شبکه‌های مستقل / AS</a></li>
+        <li><a href="#s3">BGP</a></li>
+        <li><a href="#s4">کانتینر</a></li>
+        <li><a href="#s5">Docker و Desktop</a></li>
+        <li><a href="#s6">Containerlab</a></li>
+        <li><a href="#s7">فایل YAML</a></li>
+        <li><a href="#s8">Docker Compose</a></li>
+        <li><a href="#s9">مسیر اجرا</a></li>
+        <li><a href="#s10">ابزار میانی</a></li>
+        <li><a href="#s11">اجزای آزمایش</a></li>
+        <li><a href="#s12">RPKI / ROA / ROV</a></li>
+        <li><a href="#s13">نقشه شبکه</a></li>
+        <li><a href="#s14">نقش‌ها</a></li>
+        <li><a href="#s15">حمله</a></li>
+        <li><a href="#s16">دفاع RPKI</a></li>
+        <li><a href="#s17">دفاع چندنقطه‌ای</a></li>
+        <li><a href="#s18">کنسول زنده</a></li>
+        <li><a href="#s19">جمع‌بندی</a></li>
+      </ol>
+    </nav>
+
+    <!-- 1 -->
+    <section class="slide" id="s1">
+      <span class="num">اسلاید ۱</span>
+      <h2>هدف این آزمایش چیست؟</h2>
+      <ul>
+        <li>گاهی ترافیک اینترنت جای اشتباه می‌رود؛ نه چون سایت هک شده، بلکه چون <strong>مسیر</strong> عوض شده.</li>
+        <li>ما سه حالت را زنده می‌بینیم: عادی → حمله → دفاع.</li>
+        <li>ابزار اجرا: کانتینر روی Docker؛ ایده لاب شبکه شبیه Containerlab.</li>
+      </ul>
+      <div class="tip">یک جمله کلیدی: «حمله به مسیر است، نه به خود سرور.»</div>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide" id="s2">
+      <span class="num">اسلاید ۲</span>
+      <h2>اینترنت مجموعه‌ای از شبکه‌های مستقل است</h2>
+      <p><strong>AS</strong> مخفف <span class="ltr">Autonomous System</span> است: یک شبکه مستقل با سیاست مسیریابی خودش (اپراتور، شرکت، دانشگاه بزرگ، ابر…).</p>
+      <ul>
+        <li>هر AS با یک شماره شناخته می‌شود؛ مثلاً <code>AS65010</code>.</li>
+        <li>کار AS: بگوید من کیستم، به چه بازه‌هایی دسترسی دارم، ترافیک از کدام ASها رد شود.</li>
+      </ul>
+      <p><strong>شماره AS را چه کسی می‌دهد؟</strong></p>
+      <ul>
+        <li><span class="ltr">IANA</span> مدیریت کلی می‌کند؛ بعد بین <span class="ltr">RIR</span>ها تقسیم می‌شود.</li>
+        <li><span class="ltr">RIPE NCC</span> → اروپا / خاورمیانه · <span class="ltr">ARIN</span> → آمریکای شمالی · <span class="ltr">APNIC</span> → آسیا-اقیانوسیه</li>
+        <li>در ایران معمولاً از مسیر <span class="ltr">RIPE NCC</span> می‌آید.</li>
+      </ul>
+      <p><strong>دو نوع ASN:</strong> عمومی (اینترنت واقعی) و خصوصی (لاب/داخلی؛ مثلاً <code>64512–65534</code>).</p>
+      <p>در لاب ما از خصوصی استفاده شده:</p>
+      <ul>
+        <li><code>AS65010</code> Origin · <code>AS65020</code> Hijacker · <code>AS65000</code> Transit · <code>AS65001</code> Validator</li>
+      </ul>
+      <div class="tip"><strong>یک‌خطی:</strong> AS = هویت شبکه در BGP · ASN = شماره آن هویت (در لاب: خصوصی).</div>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide" id="s3">
+      <span class="num">اسلاید ۳</span>
+      <h2>BGP پروتکل اعلام مسیر میان شبکه‌هاست</h2>
+      <ul>
+        <li>BGP می‌گوید: «من راه رسیدن به این بازه را دارم.»</li>
+        <li>در حالت پایه، صحت این ادعا را سخت چک نمی‌کند.</li>
+        <li>اگر اعلام جعلی پذیرفته شود، ترافیک منحرف می‌شود → <strong>BGP Hijacking</strong>.</li>
+      </ul>
+      <div class="warn">مشکل اصلی همین است: اعتماد پیش‌فرض به اعلام مسیر.</div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide" id="s4">
+      <span class="num">اسلاید ۴</span>
+      <h2>کانتینر چیست؟</h2>
+      <p>کانتینر یک <strong>محیط ایزوله</strong> برای اجرای برنامه است: کد، کتابخانه، تنظیمات داخل همان جعبه.</p>
+      <ul>
+        <li>از بقیه سیستم جدا می‌ماند.</li>
+        <li>از هسته سیستم‌عامل میزبان استفاده می‌کند → سبک‌تر و سریع‌تر از ماشین مجازی.</li>
+      </ul>
+      <p>در لاب ما هر قطعه یک کانتینر است: Origin، Hijacker، Transit، Validator، Routinator، دو سایت وب، کلاینت.</p>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide" id="s5">
+      <span class="num">اسلاید ۵</span>
+      <h2>Docker و Docker Desktop چیستند؟</h2>
+      <ul>
+        <li><strong>Docker</strong>: کانتینر را می‌سازد، روشن و خاموش می‌کند، شبکه و ایمیج را مدیریت می‌کند.</li>
+        <li><strong>Docker Desktop</strong>: روی ویندوز موتور Docker را (معمولاً با WSL2) راه می‌اندازد.</li>
+      </ul>
+      <div class="tip">بدون Docker Desktop روی ویندوز، عملاً این جعبه‌ها بالا نمی‌آیند.</div>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide" id="s6">
+      <span class="num">اسلاید ۶</span>
+      <h2>Containerlab چیست و چرا مهم است؟</h2>
+      <p>ابزار تخصصی ساخت <strong>آزمایشگاه شبکه با کانتینر</strong>.</p>
+      <ul>
+        <li>توپولوژی را در فایل می‌نویسید: کدام روترها، چه اتصالی.</li>
+        <li>Containerlab همان نقشه را با کانتینر زنده می‌کند.</li>
+        <li>برای BGP، چند AS، حمله مسیر و دفاع خیلی مناسب است.</li>
+      </ul>
+      <div class="tip">مزیت: لازم نیست هر روتر را دستی و جداگانه راه بیندازید.</div>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide" id="s7">
+      <span class="num">اسلاید ۷</span>
+      <h2>آزمایشگاه را با topology.clab.yml ساختیم</h2>
+      <ul>
+        <li><code>name</code> — نام لاب</li>
+        <li><code>nodes</code> — دستگاه‌ها: ایمیج، فایل تنظیمات (<code>binds</code>)، فرمان شروع</li>
+        <li><code>links</code> — کابل بین دستگاه‌ها (مثل origin↔transit)</li>
+      </ul>
+      <p>راه‌اندازی نوعی:</p>
+<pre>containerlab deploy -t topology.clab.yml</pre>
+      <div class="warn">روی ویندوز/Docker Desktop بعضی لینک‌ها پایدار نبود → همان معماری با Compose اجرا شد.</div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide" id="s8">
+      <span class="num">اسلاید ۸</span>
+      <h2>Docker Compose چیست؟</h2>
+      <p>چند کانتینر را <strong>با هم و هماهنگ</strong> در یک فایل تعریف و اجرا می‌کند.</p>
+      <ul>
+        <li>سرویس‌ها، شبکه‌ها، IPها، mount تنظیمات در <code>docker-compose.yml</code></li>
+        <li>یک فرمان: کل لاب بالا می‌آید.</li>
+      </ul>
+<pre>docker compose up -d
+# داشبورد: http://127.0.0.1:8088</pre>
+      <div class="tip">Compose عمومی‌تر است؛ Containerlab تخصصی توپولوژی شبکه.</div>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide" id="s9">
+      <span class="num">اسلاید ۹</span>
+      <h2>در عمل چه مسیری طی شد؟</h2>
+      <ol>
+        <li><strong>Container</strong> = واحد اجرا</li>
+        <li><strong>Docker Desktop</strong> = اجرا روی ویندوز</li>
+        <li><strong>Containerlab</strong> = ایده اولیه لاب شبکه</li>
+        <li><strong>Docker Compose</strong> = مسیر پایدار نهایی روی ویندوز</li>
+      </ol>
+      <div class="tip">مسیر نهایی: Container + Docker Desktop + Compose · با روح Containerlab.</div>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide" id="s10">
+      <span class="num">اسلاید ۱۰</span>
+      <h2>ابزار میانی آزمایش چه هستند؟</h2>
+      <ul>
+        <li><strong>FRR</strong> — نرم‌افزار روتر داخل کانتینر؛ مسیر BGP را رد و بدل می‌کند.</li>
+        <li><strong>BGP</strong> — زبانی که شبکه‌ها با آن دسترسی به بازه را اعلام می‌کنند.</li>
+        <li><strong>Routinator</strong> — مجوزهای مسیر را نگه می‌دارد و از RTR به روترها می‌دهد.</li>
+        <li><strong>RPKI</strong> — سامانه مجوز رسمی اعلام مسیر.</li>
+      </ul>
+      <p>آدرس RTR در لاب: <code>10.0.99.10:3323</code></p>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide" id="s11">
+      <span class="num">اسلاید ۱۱</span>
+      <h2>آزمایش از چه اجزایی تشکیل شده است؟</h2>
+      <ul>
+        <li>Docker — بستر اجرا</li>
+        <li>FRR — روترهای آزمایشی</li>
+        <li>Routinator — تأمین‌کننده RPKI / ROA</li>
+        <li>دو سایت وب + کلاینت + داشبورد</li>
+      </ul>
+    </section>
+
+    <!-- 12 -->
+    <section class="slide" id="s12">
+      <span class="num">اسلاید ۱۲</span>
+      <h2>RPKI، ROA و ROV چه تفاوتی دارند؟</h2>
+      <ul>
+        <li><strong>RPKI</strong> — زیرساخت اعتماد؛ می‌گوید کدام AS حق کدام بازه را دارد. خودش فیلتر نمی‌کند.</li>
+        <li><strong>ROA</strong> — خودِ مجوز: AS + Prefix + <code>maxLength</code>.</li>
+        <li><strong>ROV</strong> — عمل بررسی روی روتر؛ Invalid را رد می‌کند.</li>
+      </ul>
+      <p>مثال ROA لاب:</p>
+      <ul>
+        <li>AS: <code>65010</code> · Prefix: <code>203.0.113.0/24</code> · maxLength: <code>24</code></li>
+        <li>اعلام <code>/24</code> از AS65010 → <strong>Valid</strong></li>
+        <li>اعلام <code>/25</code> از AS65020 → <strong>Invalid</strong></li>
+      </ul>
+      <div class="tip"><strong>یک‌خطی:</strong> RPKI زیرساخت · ROA مجوز · ROV بررسی روی روتر.</div>
+    </section>
+
+    <!-- 13 -->
+    <section class="slide" id="s13">
+      <span class="num">اسلاید ۱۳</span>
+      <h2>نمای کلی شبکه آزمایش</h2>
+<pre>Origin-web                 Decoy-web
+    |                          |
+Origin AS65010 ---- Transit ---- Hijacker AS65020
+                     |
+               Validator ---- Routinator
+                     |
+                   Client</pre>
+      <ul>
+        <li>مسیر سالم (سبز): Client → Validator → Transit → Origin → Origin-web</li>
+        <li>مسیر حمله (نارنجی): Client → Validator → Transit → Hijacker → Decoy-web</li>
+      </ul>
+    </section>
+
+    <!-- 14 -->
+    <section class="slide" id="s14">
+      <span class="num">اسلاید ۱۴</span>
+      <h2>هر نقش چه وظیفه‌ای دارد؟</h2>
+      <ul>
+        <li><strong>مالک واقعی</strong> — اعلام مجاز <code>203.0.113.0/24</code></li>
+        <li><strong>مهاجم</strong> — اعلام غیرمجاز <code>203.0.113.0/25</code></li>
+        <li><strong>شبکه میانی (Transit)</strong> — پخش مسیرها</li>
+        <li><strong>شبکه آزمون + کلاینت</strong> — دیدن نتیجه واقعی درخواست کاربر</li>
+      </ul>
+    </section>
+
+    <!-- 15 -->
+    <section class="slide" id="s15">
+      <span class="num">اسلاید ۱۵</span>
+      <h2>حمله چگونه انجام می‌شود؟</h2>
+      <div class="warn">نکته اول: روتر با «بازه بزرگ‌تر» گول نمی‌خورد؛ با <strong>بازه دقیق‌تر</strong> گول می‌خورد.</div>
+      <ol>
+        <li>Origin اعلام می‌کند: <code>203.0.113.0/24</code> (۲۵۶ آدرس، مجاز).</li>
+        <li>Hijacker اعلام می‌کند: <code>203.0.113.0/25</code> (۱۲۸ آدرس اول، غیرمجاز).</li>
+        <li>کلاینت به <code>203.0.113.10</code> درخواست می‌زند؛ این IP داخل هر دو بازه است.</li>
+        <li>قانون <strong>Longest Prefix Match</strong>: بین <code>/24</code> و <code>/25</code>، مسیر <code>/25</code> برنده‌تر است.</li>
+        <li>ترافیک به‌جای Origin به Hijacker می‌رود.</li>
+      </ol>
+      <p><strong>هر دو یک IP را شبیه‌سازی می‌کنند؟</strong> بله، از دید کلاینت همان <code>203.0.113.10</code> است.</p>
+      <ul>
+        <li>Origin-web → «Welcome to Origin Server»</li>
+        <li>Decoy-web → «You've been hijacked»</li>
+      </ul>
+      <div class="tip">مهاجم کل اینترنت را نمی‌دزدد؛ فقط با زیر‌بازه دقیق‌تر برای همان مقصد برنده می‌شود.</div>
+    </section>
+
+    <!-- 16 -->
+    <section class="slide" id="s16">
+      <span class="num">اسلاید ۱۶</span>
+      <h2>RPKI چگونه از مسیر محافظت می‌کند؟</h2>
+      <p>ROA در <code>Routinator</code> / فایل <code>slurm.json</code> تعریف شده. روترها جدول مجوز (<span class="ltr">VRP</span>) را می‌گیرند.</p>
+      <table>
+        <thead><tr><th>نتیجه</th><th>معنی</th><th>با ROV</th></tr></thead>
+        <tbody>
+          <tr><td class="ltr">Valid</td><td>با مجوز جور است</td><td>قبول</td></tr>
+          <tr><td class="ltr">Invalid</td><td>با مجوز جور نیست</td><td>رد</td></tr>
+          <tr><td class="ltr">NotFound</td><td>مجوزی نیست</td><td>معمولاً قبول</td></tr>
+        </tbody>
+      </table>
+<pre>route-map RPKI-IN deny 10
+ match rpki invalid
+route-map RPKI-IN permit 20</pre>
+      <p><strong>قبل از ROV:</strong> LPM مسیر <code>/25</code> را برمی‌گزیند → صفحه جعلی.</p>
+      <p><strong>بعد از ROV:</strong> <code>/25</code> می‌شود Invalid → drop → فقط <code>/24</code> Valid می‌ماند → Origin.</p>
+    </section>
+
+    <!-- 17 -->
+    <section class="slide" id="s17">
+      <span class="num">اسلاید ۱۷</span>
+      <h2>دفاع فقط در یک نقطه کافی نیست</h2>
+      <ul>
+        <li>اگر فقط Validator فیلتر کند، خودش مسیر بد را ندارد.</li>
+        <li>ولی Transit ممکن است هنوز مسیر جعلی را پخش کند و ترافیک وسط راه منحرف شود.</li>
+      </ul>
+      <div class="tip">برای همین ROV را هم روی Validator و هم روی Transit روشن می‌کنیم.</div>
+    </section>
+
+    <!-- 18 -->
+    <section class="slide" id="s18">
+      <span class="num">اسلاید ۱۸</span>
+      <h2>کنسول زنده آزمایش</h2>
+      <ol>
+        <li>Baseline · Hijack OFF</li>
+        <li>Announce /25 · Hijack ON</li>
+        <li>Enable ROV · Filter Invalid</li>
+      </ol>
+      <ul>
+        <li>زیر هر دکمه فرمان تقریبی <code>vtysh</code> هست.</li>
+        <li>بعد از کلیک، تب Output خروجی واقعی را نشان می‌دهد.</li>
+        <li>فاز، مسیر ترافیک، Best path و تگ‌های <code>V</code> / <code>I</code> را ببین.</li>
+      </ul>
+<pre>آدرس داشبورد: http://127.0.0.1:8088</pre>
+    </section>
+
+    <!-- 19 -->
+    <section class="slide" id="s19">
+      <span class="num">اسلاید ۱۹</span>
+      <h2>نتیجه آزمایش چه بود؟</h2>
+      <ul>
+        <li>بدون دفاع، حمله با پیشوند دقیق‌تر موفق می‌شود.</li>
+        <li>با ROA معتبر + ROV، مسیر جعلی کنار گذاشته می‌شود.</li>
+        <li>اگر دفاع همه‌جا نباشد، باز هم ممکن است انحراف بماند.</li>
+        <li>RPKI/ROV مؤثر است، ولی به‌تنهایی همه تهدیدهای مسیریابی را پوشش نمی‌دهد.</li>
+      </ul>
+      <div class="tip">جمع پایانی: «BGP به‌تنهایی اعتماد ندارد؛ ROV اعتماد را با مجوز چک می‌کند.»</div>
+    </section>
+
+  </div>
+</body>
+</html>
